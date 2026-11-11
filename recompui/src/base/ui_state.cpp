@@ -37,7 +37,7 @@
 
 static std::atomic_bool cursor_enabled = true;
 
-void recompui::open_quit_game_prompt() {
+void recompui::open_quit_game_prompt(bool close_config_on_cancel) {
     recompui::open_choice_prompt(
         "Are you sure you want to quit?",
         "Any progress since your last save will be lost.",
@@ -46,9 +46,15 @@ void recompui::open_quit_game_prompt() {
         []() {
             ultramodern::quit();
         },
-        []() {},
+        [close_config_on_cancel]() {
+            // [wcw fix] #304: back to the game, not to a menu the player never meant to open.
+            if (close_config_on_cancel && recompui::is_context_shown(recompui::config::get_config_context_id())) {
+                recompui::config::close();
+            }
+        },
         recompui::ButtonStyle::Danger,
         recompui::ButtonStyle::Tertiary,
+        true,
         true
     );
 }
