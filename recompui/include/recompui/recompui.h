@@ -92,6 +92,8 @@ namespace recompui {
     bool is_prompt_open();
     // [wcw fix] A prompt with a button to answer is shown (not a notification, aki-roadmap#304).
     bool is_answerable_prompt_open();
+    // [wcw fix] Inside a prompt button's action: true if the player pressed it (not a replace or close by code, #304).
+    bool is_prompt_answered_by_player();
     void update_mod_list(bool scan_mods = true);
     void process_game_started();
 

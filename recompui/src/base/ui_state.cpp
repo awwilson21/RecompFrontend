@@ -47,8 +47,10 @@ void recompui::open_quit_game_prompt(bool close_config_on_cancel) {
             ultramodern::quit();
         },
         [close_config_on_cancel]() {
-            // [wcw fix] #304: back to the game, not to a menu the player never meant to open.
-            if (close_config_on_cancel && recompui::is_context_shown(recompui::config::get_config_context_id())) {
+            // [wcw fix] #304: back to the game, not to a menu the player never meant to open. Only when the player
+            // answered (render thread); not when another prompt replaced this one, maybe on another thread.
+            if (close_config_on_cancel && recompui::is_prompt_answered_by_player() &&
+                recompui::is_context_shown(recompui::config::get_config_context_id())) {
                 recompui::config::close();
             }
         },
