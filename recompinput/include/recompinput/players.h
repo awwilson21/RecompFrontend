@@ -7,6 +7,9 @@ namespace recompinput {
     struct Player {
         SDL_GameController* controller = nullptr;
         bool keyboard_enabled = false;
+        // [wcw fix] The pad that was unplugged from this slot (its profile key hash, 0 = none), so it gets this
+        // player back when it reconnects (aki-roadmap#304).
+        uint64_t left_by = 0;
         std::chrono::high_resolution_clock::duration last_button_press_timestamp = std::chrono::high_resolution_clock::duration::zero();
 
         Player() : controller(nullptr), keyboard_enabled(false), last_button_press_timestamp(std::chrono::high_resolution_clock::duration::zero()) {};
@@ -27,13 +30,14 @@ namespace recompinput {
         bool has_enough_players_assigned();
         InputDevice get_player_input_device(int player_index, bool temp_player = false);
 
-        // [wcw fix] Plug-and-play multiplayer: assign a newly detected controller to the first
-        // free player slot (a vacated slot first, else the next unassigned player) without
-        // requiring the assignment modal. No-op in single-player mode, while manual assignment
-        // is active, or if the controller is already assigned.
+        // [wcw fix] Plug-and-play multiplayer: assign a newly detected controller to a player slot
+        // without requiring the assignment modal: the slot it was unplugged from, else the first
+        // vacated slot, else the next unassigned player (input_rules::slot_for_connected_pad, #304).
+        // No-op in single-player mode, while manual assignment is active, or if the controller is
+        // already assigned.
         void auto_assign_controller(SDL_GameController* controller);
         // [wcw fix] Clear a removed controller from any player slot holding it (the slot stays
-        // assigned and reads neutral; replugging auto-assigns back into the vacated slot).
+        // assigned and reads neutral; the same pad replugging gets it back).
         // Without this the slot keeps a dangling SDL_GameController pointer.
         void handle_controller_removed(SDL_GameController* controller);
     }

@@ -1,3 +1,4 @@
+#include <atomic>
 #include <mutex>
 
 #include "recompui.h"
@@ -16,8 +17,37 @@ struct {
     recompui::Button* cancel_button;
     std::function<void()> confirm_action;
     std::function<void()> cancel_action;
+    // [wcw fix] aki-roadmap#304. Atomics so the SDL thread (is_answerable_prompt_open) and the render thread (PromptBox)
+    // read them without prompt_state.mutex: taking it there ordered the two locks against ui_state_mutex both ways.
+    std::atomic<bool> answerable = false;    // the shown prompt has a button to answer it (not a notification)
+    std::atomic<bool> back_cancels = false;  // Back presses its cancel (or OK) button
+    std::atomic<uint64_t> generation = 0;    // bumped by every open_*: an action that opened another prompt keeps it up
     std::mutex mutex;
 } prompt_state;
+
+// [wcw fix] True only while a prompt's button action runs because the player answered it (#304), not when the prompt
+// is replaced by another one or closed by code (show_prompt / close_prompt run the old cancel action then, possibly on
+// another thread).
+static thread_local bool prompt_answered_by_player = false;
+
+bool recompui::is_prompt_answered_by_player() {
+    return prompt_answered_by_player;
+}
+
+// [wcw fix] Runs a button's action, then hides the prompt unless the action opened another prompt (#304: the quit
+// prompt's Cancel closes the config menu, and a config tab with unapplied changes answers that with its Apply/Discard
+// prompt, which was hidden at once).
+static void run_prompt_action(std::function<void()> action) {
+    const uint64_t generation = prompt_state.generation.load();
+    if (action) {
+        prompt_answered_by_player = true;
+        action();
+        prompt_answered_by_player = false;
+    }
+    if (prompt_state.generation.load() == generation) {
+        recompui::hide_context(prompt_state.ui_context);
+    }
+}
 
 void run_confirm_callback() {
     std::function<void()> confirm_action;
@@ -25,10 +55,7 @@ void run_confirm_callback() {
         std::lock_guard lock{ prompt_state.mutex };
         confirm_action = std::move(prompt_state.confirm_action);
     }
-    if (confirm_action) {
-        confirm_action();
-    }
-    recompui::hide_context(prompt_state.ui_context);
+    run_prompt_action(std::move(confirm_action));
 }
 
 void run_cancel_callback() {
@@ -37,13 +64,34 @@ void run_cancel_callback() {
         std::lock_guard lock{ prompt_state.mutex };
         cancel_action = std::move(prompt_state.cancel_action);
     }
-    if (cancel_action) {
-        cancel_action();
-    }
-    recompui::hide_context(prompt_state.ui_context);
+    run_prompt_action(std::move(cancel_action));
 
     // TODO nav: focus on return_element_id
     // or just remove it as the usage of the prompt can change now
+}
+
+// [wcw fix] The prompt box: Back (B on a pad) presses the cancel button of the quit prompt and the OK of an info prompt,
+// as it closes the game's other modals (aki-roadmap#304). Not on other choice prompts, where Cancel can mean Discard.
+// Before, only A on Cancel closed a prompt: a player holding View for a second (the launcher's Return To Launcher
+// gesture) got "Are you sure you want to quit?", pressed B as everywhere else, and nothing happened.
+namespace {
+    class PromptBox : public recompui::Element {
+    public:
+        PromptBox(recompui::ResourceId rid, recompui::Element* parent)
+            : Element(rid, parent, recompui::Events(recompui::EventType::MenuAction), "div", false) {}
+    protected:
+        void process_event(const recompui::Event& e) override {
+            if (e.type != recompui::EventType::MenuAction) {
+                return;
+            }
+            if (std::get<recompui::EventMenuAction>(e.variant).action != recompui::MenuAction::Back) {
+                return;
+            }
+            if (prompt_state.back_cancels.load()) {
+                run_cancel_callback();
+            }
+        }
+    };
 }
 
 void recompui::init_prompt_context() {
@@ -78,7 +126,7 @@ void recompui::init_prompt_context() {
     prompt_content_wrapper->set_align_items(AlignItems::Center);
     prompt_content_wrapper->set_justify_content(JustifyContent::Center);
 
-    Element* prompt_content = context.create_element<Element>(prompt_content_wrapper);
+    Element* prompt_content = context.create_element<PromptBox>(prompt_content_wrapper);
     prompt_content->set_display(Display::Flex);
     prompt_content->set_position(Position::Relative);
     prompt_content->set_flex(1.0f, 1.0f);
@@ -151,7 +199,8 @@ void recompui::open_choice_prompt(
     std::function<void()> cancel_action,
     ButtonStyle confirm_variant,
     ButtonStyle cancel_variant,
-    bool focus_on_cancel
+    bool focus_on_cancel,
+    bool back_cancels
 ) {
     std::lock_guard lock{ prompt_state.mutex };
 
@@ -170,6 +219,9 @@ void recompui::open_choice_prompt(
     prompt_state.cancel_button->set_text(cancel_label_text);
     prompt_state.confirm_action = confirm_action;
     prompt_state.cancel_action = cancel_action;
+    prompt_state.generation++;
+    prompt_state.answerable = true;
+    prompt_state.back_cancels = back_cancels;
     prompt_state.confirm_button->apply_button_style(confirm_variant);
     prompt_state.cancel_button->apply_button_style(cancel_variant);
 
@@ -205,6 +257,9 @@ void recompui::open_info_prompt(
     prompt_state.cancel_button->set_text(okay_label_text);
     prompt_state.confirm_action = {};
     prompt_state.cancel_action = okay_action;
+    prompt_state.generation++;
+    prompt_state.answerable = true;
+    prompt_state.back_cancels = true;
 
     prompt_state.cancel_button->apply_button_style(okay_variant);
 
@@ -236,6 +291,9 @@ void recompui::open_notification(
     prompt_state.cancel_button->set_display(Display::None);
     prompt_state.confirm_action = {};
     prompt_state.cancel_action = {};
+    prompt_state.generation++;
+    prompt_state.answerable = false;
+    prompt_state.back_cancels = false;
 
     prompt_state.ui_context.close();
 
@@ -262,4 +320,8 @@ bool recompui::is_prompt_open() {
     std::lock_guard lock{ prompt_state.mutex };
 
 	return recompui::is_context_shown(prompt_state.ui_context);
+}
+
+bool recompui::is_answerable_prompt_open() {
+    return prompt_state.answerable.load() && recompui::is_context_shown(prompt_state.ui_context);
 }

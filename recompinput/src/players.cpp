@@ -1,5 +1,6 @@
 #include "recompinput/recompinput.h"
 #include "recompinput/players.h"
+#include "recompinput/input_rules.h"
 #include "recompinput/profiles.h"
 #include "recompinput/input_events.h"
 #include "ultramodern/ultramodern.hpp"
@@ -129,40 +130,42 @@ InputDevice players::get_player_input_device(int player_index, bool temp_player)
     }
 }
 
-// [wcw fix] Plug-and-play multiplayer assignment (see players.h).
+// [wcw fix] Plug-and-play multiplayer assignment (see players.h). The slot comes from
+// input_rules::slot_for_connected_pad (aki-roadmap#304): a pad that was unplugged gets its own player back.
 void players::auto_assign_controller(SDL_GameController* controller) {
     if (controller == nullptr || PlayerState.single_player_mode || PlayerState.is_assigning) {
         return;
     }
 
-    int free_slot = -1;
+    std::vector<input_rules::SlotView> slots;
     for (size_t i = 0; i < PlayerState.players.get_count(); i++) {
-        Player& player = PlayerState.players[i];
+        const Player& player = PlayerState.players[i];
         if (player.controller == controller) {
             return; // already assigned
         }
-        if (free_slot < 0 && player.controller == nullptr && !player.keyboard_enabled) {
-            free_slot = (int)i; // vacated slot (controller was unplugged)
-        }
+        slots.push_back({ player.controller != nullptr, player.keyboard_enabled, player.left_by });
     }
 
-    if (free_slot >= 0) {
-        PlayerState.players[free_slot].controller = controller;
-        PlayerState.players[free_slot].button_pressed();
+    const uint64_t pad_id = profiles::get_guid_from_sdl_controller(controller).hash;
+    int slot = input_rules::slot_for_connected_pad(slots, players::get_max_number_of_players(), pad_id);
+    if (slot == input_rules::slot_none) {
+        return; // all player slots taken
     }
-    else if (PlayerState.players.get_count() < players::get_max_number_of_players()) {
+    if (slot == input_rules::slot_append) {
         PlayerState.players.add_controller_player(controller);
-        free_slot = (int)PlayerState.players.get_count() - 1;
+        slot = (int)PlayerState.players.get_count() - 1;
     }
     else {
-        return; // all player slots taken
+        PlayerState.players[slot].controller = controller;
+        PlayerState.players[slot].left_by = 0;
+        PlayerState.players[slot].button_pressed();
     }
 
     int cont_profile_index = profiles::get_controller_profile_index_from_sdl_controller(controller);
     if (cont_profile_index >= 0) {
-        profiles::set_input_profile_for_player(free_slot, cont_profile_index, InputDevice::Controller);
+        profiles::set_input_profile_for_player(slot, cont_profile_index, InputDevice::Controller);
     }
-    printf("Auto-assigned controller to player %d\n", free_slot + 1);
+    printf("Auto-assigned controller to player %d\n", slot + 1);
 }
 
 // [wcw fix] See players.h.
@@ -170,9 +173,12 @@ void players::handle_controller_removed(SDL_GameController* controller) {
     if (controller == nullptr) {
         return;
     }
+    // The pad's key, so it gets this slot back when it reconnects (#304). The controller is still open here.
+    const uint64_t pad_id = profiles::get_guid_from_sdl_controller(controller).hash;
     for (size_t i = 0; i < PlayerState.players.get_count(); i++) {
         if (PlayerState.players[i].controller == controller) {
             PlayerState.players[i].controller = nullptr;
+            PlayerState.players[i].left_by = pad_id;
         }
     }
     for (size_t i = 0; i < PlayerState.temp_players.get_count(); i++) {

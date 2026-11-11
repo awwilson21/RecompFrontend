@@ -126,7 +126,16 @@ bool sdl_event_filter(void* userdata, SDL_Event* event) {
             return true;
         }
 
-        recompui::open_quit_game_prompt();
+        // [wcw fix] A close request from outside the game: the window's X, or the AKI Launcher's Return To Launcher
+        // (View held for a second, aki-roadmap#304). View also opens the config menu, so the prompt came up over it; Cancel
+        // left the player in that menu, where B does nothing, and the game took no input until View was pressed again.
+        // Now Cancel (or B) closes both. A second request while a prompt is waiting for an answer is dropped: the player
+        // answers the one on screen (re-opening it ran the old prompt's cancel on this thread).
+        if (recompui::is_answerable_prompt_open()) {
+            break;
+        }
+        const bool config_open = recompui::is_context_shown(recompui::config::get_config_context_id());
+        recompui::open_quit_game_prompt(config_open);
         recompui::activate_mouse();
         break;
     }

@@ -46,3 +46,49 @@ TEST_CASE("input: separate pushes still count") {
     // Coming back only to 0.3 is a release, so a second push from there is a second press.
     CHECK_EQ(count_presses({ 0.0f, 0.8f, 0.3f, 0.8f, 0.0f }), 2);
 }
+
+// --- Player slots for connected pads (aki-roadmap#304) ---
+
+static SlotView pad_slot() { return SlotView{ true, false, 0 }; }
+static SlotView left_slot(uint64_t by) { return SlotView{ false, false, by }; }
+static SlotView keyboard_slot() { return SlotView{ false, true, 0 }; }
+
+TEST_CASE("slots: a new pad joins as the next player while there is room") {
+    CHECK_EQ(slot_for_connected_pad({}, 4, 11), slot_append);
+    CHECK_EQ(slot_for_connected_pad({ pad_slot() }, 4, 11), slot_append);
+    CHECK_EQ(slot_for_connected_pad({ pad_slot(), pad_slot(), pad_slot(), pad_slot() }, 4, 11), slot_none);
+    CHECK_EQ(slot_for_connected_pad({ pad_slot() }, 1, 11), slot_none);
+}
+
+TEST_CASE("slots: two pads that drop out together come back to their own players") {
+    // Regression for #304: player 2's pad reconnected first and took player 1 (ch0 carried pad 2's presses).
+    const std::vector<SlotView> both_left = { left_slot(11), left_slot(22) };
+    CHECK_EQ(slot_for_connected_pad(both_left, 4, 22), 1);
+    CHECK_EQ(slot_for_connected_pad({ left_slot(11), pad_slot() }, 4, 11), 0);
+    CHECK_EQ(slot_for_connected_pad(both_left, 4, 11), 0);
+}
+
+TEST_CASE("slots: a pad that left takes its slot back over an earlier empty one") {
+    CHECK_EQ(slot_for_connected_pad({ pad_slot(), left_slot(11), left_slot(33) }, 4, 33), 2);
+}
+
+TEST_CASE("slots: a different pad takes the first empty slot, so a player who swaps pads keeps their player") {
+    // One player, pad unplugged, another pad picked up: it must drive player 1, not join as player 2.
+    CHECK_EQ(slot_for_connected_pad({ left_slot(11) }, 4, 99), 0);
+    CHECK_EQ(slot_for_connected_pad({ pad_slot(), left_slot(11), left_slot(22) }, 4, 99), 1);
+}
+
+TEST_CASE("slots: two identical pads (same key) fall back to the first empty slot") {
+    CHECK_EQ(slot_for_connected_pad({ left_slot(11), left_slot(11) }, 4, 11), 0);
+}
+
+TEST_CASE("slots: an unknown pad (key 0) never matches a slot left by an unknown pad") {
+    CHECK_EQ(slot_for_connected_pad({ pad_slot(), left_slot(0), left_slot(0) }, 4, 0), 1);
+    CHECK_EQ(slot_for_connected_pad({ left_slot(55), left_slot(0) }, 4, 0), 0);
+}
+
+TEST_CASE("slots: a keyboard player's slot is never given to a pad") {
+    CHECK_EQ(slot_for_connected_pad({ keyboard_slot() }, 4, 11), slot_append);
+    CHECK_EQ(slot_for_connected_pad({ keyboard_slot(), left_slot(11) }, 4, 11), 1);
+    CHECK_EQ(slot_for_connected_pad({ keyboard_slot() }, 1, 11), slot_none);
+}

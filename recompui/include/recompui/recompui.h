@@ -74,7 +74,8 @@ namespace recompui {
         std::function<void()> cancel_action,
         ButtonStyle confirm_variant = ButtonStyle::Success,
         ButtonStyle cancel_variant = ButtonStyle::Danger,
-        bool focus_on_cancel = true
+        bool focus_on_cancel = true,
+        bool back_cancels = false  // [wcw fix] Back (B) presses the cancel button (aki-roadmap#304)
     );
     void open_info_prompt(
         const std::string& header_text,
@@ -89,12 +90,18 @@ namespace recompui {
     );
     void close_prompt();
     bool is_prompt_open();
+    // [wcw fix] A prompt with a button to answer is shown (not a notification, aki-roadmap#304).
+    bool is_answerable_prompt_open();
+    // [wcw fix] Inside a prompt button's action: true if the player pressed it (not a replace or close by code, #304).
+    bool is_prompt_answered_by_player();
     void update_mod_list(bool scan_mods = true);
     void process_game_started();
 
     void apply_color_hack();
     void get_window_size(int& width, int& height);
-    void open_quit_game_prompt();
+    // [wcw fix] close_config_on_cancel: Cancel also closes the config menu (#304; for a close request from outside the
+    // game, see input_events.cpp SDL_QUIT).
+    void open_quit_game_prompt(bool close_config_on_cancel = false);
     bool get_cursor_visible();
     void set_cursor_visible(bool visible);
     void update_supported_options();
