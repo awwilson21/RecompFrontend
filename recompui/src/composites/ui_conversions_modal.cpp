@@ -22,11 +22,16 @@ namespace recompui {
     static unsigned icon_generation = 0;   // in the texture names: the image cache never replaces a name
     // The rows shown now. A choice updates them in place: rebuilding the list from a button's own callback would
     // destroy that button while it runs.
-    struct RowWidgets {
-        std::string id;
-        Button *choose = nullptr;
-        Label *note = nullptr;
-    };
+    // In an anonymous namespace: another dialog's RowWidgets in recompui is a different type, and two types of one
+    // name break the one-definition rule (the linker kept one std::vector<RowWidgets>::push_back for both, so the
+    // Conversions dialog crashed on open). tests/check_file_local_types.cmake guards against it.
+    namespace {
+        struct RowWidgets {
+            std::string id;
+            Button *choose = nullptr;
+            Label *note = nullptr;
+        };
+    }
     static std::vector<RowWidgets> row_widgets;
     static std::vector<menu::Entry> shown_entries;
     static std::vector<std::filesystem::path> shown_folders;
