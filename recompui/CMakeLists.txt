@@ -173,4 +173,20 @@ if (RECOMPUI_WCW_TESTS AND NOT CMAKE_CROSSCOMPILING)
     )
     add_custom_target(recompui_wcw_tests_run DEPENDS "${RECOMPUI_WCW_TESTS_STAMP}")
     add_dependencies(recompui recompui_wcw_tests_run)
+
+    # One-definition-rule guard: no two .cpp files may define a type of the same name at namespace level (the
+    # Conversions dialog crash of 0.3.0/0.3.1). Reruns when a source changes; see tests/check_file_local_types.cmake.
+    file(GLOB_RECURSE RECOMPUI_WCW_ODR_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp")
+    set(RECOMPUI_WCW_ODR_STAMP "${CMAKE_CURRENT_BINARY_DIR}/recompui_wcw_odr_check.passed")
+    add_custom_command(
+        OUTPUT "${RECOMPUI_WCW_ODR_STAMP}"
+        COMMAND ${CMAKE_COMMAND} "-DSOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/src"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_file_local_types.cmake"
+        COMMAND ${CMAKE_COMMAND} -E touch "${RECOMPUI_WCW_ODR_STAMP}"
+        DEPENDS ${RECOMPUI_WCW_ODR_SOURCES} "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_file_local_types.cmake"
+        COMMENT "Checking recompui for file-local types defined twice"
+        VERBATIM
+    )
+    add_custom_target(recompui_wcw_odr_check DEPENDS "${RECOMPUI_WCW_ODR_STAMP}")
+    add_dependencies(recompui recompui_wcw_odr_check)
 endif()
