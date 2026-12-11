@@ -695,7 +695,11 @@ namespace recompui {
                 "Sets the main graphics options in one go; you can still change any of them afterwards."
                 "<br />"
                 "<br />"
-                "<recomp-color primary>Authentic</recomp-color>: 4:3, 30 fps, CRT filter."
+                "<recomp-color primary>Authentic</recomp-color>: 4:3, 30 fps"
+#if !defined(__APPLE__)
+                ", CRT filter"
+#endif
+                "."
                 "<br />"
                 "<recomp-color primary>Enhanced</recomp-color> (default): widescreen, smooth motion, MSAA 4x."
                 "<br />"
@@ -915,6 +919,16 @@ namespace recompui {
                 true
             );
 
+            // [wcw crt] The CRT filter runs librashader chains on a Vulkan/D3D12 present
+            // backend; macOS renders through Metal, where the backend is None and the
+            // filter silently does nothing. Keep the options registered (presets and
+            // readers still use them) but hidden there so they don't promise an effect
+            // that never happens.
+#if defined(__APPLE__)
+            const bool crt_hidden = true;
+#else
+            const bool crt_hidden = false;
+#endif
             config.add_enum_option(
                 graphics::options::crt_filter_option,
                 "CRT Filter (Experimental)",
@@ -925,7 +939,8 @@ namespace recompui {
                 "<br />"
                 "The first use of each signal takes a few seconds to prepare.",
                 crt_filter_options,
-                enhanced.crt
+                enhanced.crt,
+                crt_hidden
             );
 
             config.add_enum_option(
@@ -936,7 +951,8 @@ namespace recompui {
                 "<recomp-color primary>RF</recomp-color>: the RF switch, the softest and noisiest. "
                 "<recomp-color primary>RGB</recomp-color>: a sharp professional monitor (enthusiast look; a stock N64 has no RGB output).",
                 crt_signal_options,
-                CrtSignalOption::Composite
+                CrtSignalOption::Composite,
+                crt_hidden
             );
 
             config.add_enum_option(
@@ -944,7 +960,8 @@ namespace recompui {
                 "TV Colors",
                 "The color standard of the simulated TV. <recomp-color primary>Japan</recomp-color> uses NTSC-J colors (cooler whites), as on a Japanese set.",
                 crt_colors_options,
-                CrtColorsOption::USA
+                CrtColorsOption::USA,
+                crt_hidden
             );
             config.add_enum_option(
                 graphics::options::crt_beam_option,
@@ -959,7 +976,8 @@ namespace recompui {
                 "Works best at 240 Hz and up, and on OLED. Not recommended with variable refresh rate (G-Sync/FreeSync) "
                 "or local dimming. It has no effect otherwise.",
                 crt_beam_options,
-                CrtBeamOption::Off
+                CrtBeamOption::Off,
+                crt_hidden
             );
             {
                 config.add_option_hidden_dependency(
