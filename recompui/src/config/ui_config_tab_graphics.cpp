@@ -695,11 +695,7 @@ namespace recompui {
                 "Sets the main graphics options in one go; you can still change any of them afterwards."
                 "<br />"
                 "<br />"
-                "<recomp-color primary>Authentic</recomp-color>: 4:3, 30 fps"
-#if !defined(__APPLE__)
-                ", CRT filter"
-#endif
-                "."
+                "<recomp-color primary>Authentic</recomp-color>: 4:3, 30 fps, CRT filter."
                 "<br />"
                 "<recomp-color primary>Enhanced</recomp-color> (default): widescreen, smooth motion, MSAA 4x."
                 "<br />"
@@ -919,16 +915,10 @@ namespace recompui {
                 true
             );
 
-            // [wcw crt] The CRT filter runs librashader chains on a Vulkan/D3D12 present
-            // backend; macOS renders through Metal, where the backend is None and the
-            // filter silently does nothing. Keep the options registered (presets and
-            // readers still use them) but hidden there so they don't promise an effect
-            // that never happens.
-#if defined(__APPLE__)
-            const bool crt_hidden = true;
-#else
+            // [wcw crt] All present backends (D3D12, Vulkan, Metal via librashader) support
+            // the CRT filter, so the options are shown everywhere. (They were briefly
+            // hidden on macOS before the Metal backend existed.)
             const bool crt_hidden = false;
-#endif
             config.add_enum_option(
                 graphics::options::crt_filter_option,
                 "CRT Filter (Experimental)",
