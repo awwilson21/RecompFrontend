@@ -663,8 +663,15 @@ static std::atomic_bool launcher_forced = false;
 
 void recompui::show_launcher_context_forced() {
     launcher_forced = true;
-    recompui::hide_context(recompui::config::get_config_context_id());
-    recompui::show_context(recompui::get_launcher_context_id(), "");
+    // [wcw] Only hide/show contexts that are actually in that state: recompui's
+    // hide/show_context pop a modal SDL error ("Attempted to hide a context that
+    // isn't shown" / show the same context twice) otherwise.
+    if (recompui::is_context_shown(recompui::config::get_config_context_id())) {
+        recompui::hide_context(recompui::config::get_config_context_id());
+    }
+    if (!recompui::is_context_shown(recompui::get_launcher_context_id())) {
+        recompui::show_context(recompui::get_launcher_context_id(), "");
+    }
 }
 
 void draw_hook(plume::RenderCommandList* command_list, plume::RenderFramebuffer* swap_chain_framebuffer) {
