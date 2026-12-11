@@ -5,6 +5,7 @@
 namespace recompui::config::presets {
     using ultramodern::renderer::Antialiasing;
     using ultramodern::renderer::AspectRatio;
+    using ultramodern::renderer::Filtering;
     using ultramodern::renderer::RefreshRate;
 
     static Antialiasing capped_msaa(Antialiasing msaa, const Limits &limits) {
@@ -20,6 +21,7 @@ namespace recompui::config::presets {
             settings.aspect_ratio = AspectRatio::Original;
             settings.framerate = RefreshRate::Original;
             settings.msaa = Antialiasing::None;
+            settings.filtering = Filtering::AntiAliasedPixelScaling;
             settings.crt = CrtFilterOption::On;
             settings.crt_signal = CrtSignalOption::Composite;
             break;
@@ -29,6 +31,7 @@ namespace recompui::config::presets {
             settings.aspect_ratio = AspectRatio::Expand;
             settings.framerate = smooth ? RefreshRate::Manual : RefreshRate::Original;
             settings.msaa = Antialiasing::MSAA4X;
+            settings.filtering = Filtering::Bicubic;
             settings.rt = (preset == Preset::EnhancedRayTracing) ? RayTracingOption::On : RayTracingOption::Off;
             settings.rt_quality = RayTracingQuality::Balanced;
             break;
@@ -38,6 +41,7 @@ namespace recompui::config::presets {
             // a second, so Max on a 120 Hz+ display was a slideshow. 120 fps stays in the Framerate menu.
             settings.framerate = smooth ? RefreshRate::Manual : RefreshRate::Original;
             settings.msaa = Antialiasing::MSAA4X;
+            settings.filtering = Filtering::Bicubic;
             settings.rt = RayTracingOption::On;
             settings.rt_quality = RayTracingQuality::Ultra;
             settings.hdr = HdrOption::On;
@@ -61,6 +65,7 @@ namespace recompui::config::presets {
         return (current.aspect_ratio == wanted->aspect_ratio) &&
             ((limits.smooth_rate == 0) || (current.framerate == wanted->framerate)) &&
             (capped_msaa(current.msaa, limits) == wanted->msaa) &&
+            (current.filtering == wanted->filtering) &&
             (current.crt == wanted->crt) &&
             ((current.crt == CrtFilterOption::Off) || (current.crt_signal == wanted->crt_signal)) &&
             (current.rt == wanted->rt) &&

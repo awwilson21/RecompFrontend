@@ -656,6 +656,17 @@ void recompui::activate_mouse() {
     ui_state->update_focus(true, false);
 }
 
+// [wcw] Set by show_launcher_context_forced() (menu-bar Return to Launcher): keeps the
+// launcher shown over the running game until Start Game hides it or the game ends (the
+// auto-show branch in draw_hook clears it).
+static std::atomic_bool launcher_forced = false;
+
+void recompui::show_launcher_context_forced() {
+    launcher_forced = true;
+    recompui::hide_context(recompui::config::get_config_context_id());
+    recompui::show_context(recompui::get_launcher_context_id(), "");
+}
+
 void draw_hook(plume::RenderCommandList* command_list, plume::RenderFramebuffer* swap_chain_framebuffer) {
 
     apply_background_input_mode();
@@ -668,6 +679,7 @@ void draw_hook(plume::RenderCommandList* command_list, plume::RenderFramebuffer*
     // Return to the launcher if no menu is open and the game isn't started.
     if (!recompui::is_any_context_shown() && !ultramodern::is_game_started()) {
         recompui::show_context(recompui::get_launcher_context_id(), "");
+        launcher_forced = false;
     }
     // [wcw] Hide the launcher once the game is running. WCW's minimal main.cpp boots the game
     // directly (recomp::start_game) without going through the launcher UI, which normally calls
@@ -675,7 +687,7 @@ void draw_hook(plume::RenderCommandList* command_list, plume::RenderFramebuffer*
     // above auto-shows the launcher during the boot window (before is_game_started() flips) and
     // the fullscreen launcher page then covers the game's output forever — the game renders
     // fine underneath but the window stays black.
-    else if (ultramodern::is_game_started() && recompui::is_context_shown(recompui::get_launcher_context_id())) {
+    else if (!launcher_forced && ultramodern::is_game_started() && recompui::is_context_shown(recompui::get_launcher_context_id())) {
         fprintf(stderr, "[wcw][ui] game started - hiding leftover launcher context\n");
         recompui::hide_context(recompui::get_launcher_context_id());
     }

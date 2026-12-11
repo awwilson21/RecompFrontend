@@ -96,6 +96,21 @@ RT64::UserConfiguration::AspectRatio to_rt64(ultramodern::renderer::AspectRatio 
     }
 }
 
+RT64::UserConfiguration::Filtering to_rt64(ultramodern::renderer::Filtering option) {
+    switch (option) {
+        case ultramodern::renderer::Filtering::Nearest:
+            return RT64::UserConfiguration::Filtering::Nearest;
+        case ultramodern::renderer::Filtering::Linear:
+            return RT64::UserConfiguration::Filtering::Linear;
+        case ultramodern::renderer::Filtering::AntiAliasedPixelScaling:
+            return RT64::UserConfiguration::Filtering::AntiAliasedPixelScaling;
+        case ultramodern::renderer::Filtering::Bicubic:
+            return RT64::UserConfiguration::Filtering::Bicubic;
+        case ultramodern::renderer::Filtering::OptionCount:
+            return RT64::UserConfiguration::Filtering::OptionCount;
+    }
+}
+
 RT64::UserConfiguration::Antialiasing to_rt64(ultramodern::renderer::Antialiasing option) {
     switch (option) {
         case ultramodern::renderer::Antialiasing::None:
@@ -184,6 +199,7 @@ void set_application_user_config(RT64::Application* application, const ultramode
 
     application->userConfig.aspectRatio = to_rt64(config.ar_option);
     application->userConfig.antialiasing = to_rt64(config.msaa_option);
+    application->userConfig.filtering = to_rt64(config.filtering_option);
     application->userConfig.refreshRate = to_rt64(config.rr_option);
     application->userConfig.refreshRateTarget = config.rr_manual_value;
     application->userConfig.internalColorFormat = to_rt64(config.hpfb_option);

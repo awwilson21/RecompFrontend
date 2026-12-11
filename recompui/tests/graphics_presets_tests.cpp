@@ -34,6 +34,7 @@ TEST_CASE("Authentic is the game as it shipped on a composite TV") {
     CHECK_EQ(val(s.aspect_ratio), val(AspectRatio::Original));
     CHECK_EQ(val(s.framerate), val(RefreshRate::Original));
     CHECK_EQ(val(s.msaa), val(Antialiasing::None));
+    CHECK_EQ(val(s.filtering), val(ultramodern::renderer::Filtering::AntiAliasedPixelScaling));
     CHECK_EQ(val(s.crt), val(CrtFilterOption::On));
     CHECK_EQ(val(s.crt_signal), val(CrtSignalOption::Composite));
     CHECK_EQ(val(s.rt), val(RayTracingOption::Off));
@@ -45,6 +46,7 @@ TEST_CASE("Enhanced is Expand, 60 fps (Smooth), MSAA 4x, no ray tracing, CRT or 
     CHECK_EQ(val(s.aspect_ratio), val(AspectRatio::Expand));
     CHECK_EQ(val(s.framerate), val(RefreshRate::Manual));
     CHECK_EQ(val(s.msaa), val(Antialiasing::MSAA4X));
+    CHECK_EQ(val(s.filtering), val(ultramodern::renderer::Filtering::Bicubic));
     CHECK_EQ(val(s.crt), val(CrtFilterOption::Off));
     CHECK_EQ(val(s.rt), val(RayTracingOption::Off));
     CHECK_EQ(val(s.hdr), val(HdrOption::Off));
@@ -89,6 +91,7 @@ TEST_CASE("the old Enhanced (RT Balanced) now matches Enhanced Ray Tracing") {
     s.aspect_ratio = AspectRatio::Expand;
     s.framerate = RefreshRate::Manual;
     s.msaa = Antialiasing::MSAA4X;
+    s.filtering = ultramodern::renderer::Filtering::Bicubic;
     s.rt = RayTracingOption::On;
     s.rt_quality = RayTracingQuality::Balanced;
     CHECK_EQ(val(matching_preset(s, interpolating())), val(Preset::EnhancedRayTracing));

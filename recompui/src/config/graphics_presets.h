@@ -71,6 +71,7 @@ namespace recompui::config::presets {
         // The Framerate menu's stored choice (framerate_rules.h): Original, Manual = Smooth, Display = Smooth2x.
         ultramodern::renderer::RefreshRate framerate = ultramodern::renderer::RefreshRate::Original;
         ultramodern::renderer::Antialiasing msaa = ultramodern::renderer::Antialiasing::None;
+        ultramodern::renderer::Filtering filtering = ultramodern::renderer::Filtering::AntiAliasedPixelScaling;
         CrtFilterOption crt = CrtFilterOption::Off;
         CrtSignalOption crt_signal = CrtSignalOption::Composite;
         RayTracingOption rt = RayTracingOption::Off;

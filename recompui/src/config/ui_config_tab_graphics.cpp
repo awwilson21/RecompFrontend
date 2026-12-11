@@ -179,6 +179,13 @@ namespace recompui {
             // {ultramodern::renderer::AspectRatio::Manual, "Manual"},
         };
 
+        static EnumOptionVector filtering_options = {
+            {ultramodern::renderer::Filtering::Nearest, "Nearest"},
+            {ultramodern::renderer::Filtering::Linear, "Linear"},
+            {ultramodern::renderer::Filtering::AntiAliasedPixelScaling, "Anti-Aliased Pixel Scaling", "Pixel Scaling"},
+            {ultramodern::renderer::Filtering::Bicubic, "Bicubic (Sharpened)"},
+        };
+
         static EnumOptionVector antialiasing_options = {
             {ultramodern::renderer::Antialiasing::None, "None"},
             {ultramodern::renderer::Antialiasing::MSAA2X, "MSAA2X", "2X"},
@@ -367,7 +374,7 @@ namespace recompui {
         // The options a preset sets.
         static const std::vector<std::string> &preset_option_ids() {
             static const std::vector<std::string> ids = {
-                graphics::options::ar_option, graphics::options::rr_option, graphics::options::msaa_option,
+                graphics::options::ar_option, graphics::options::rr_option, graphics::options::msaa_option, graphics::options::filtering_option,
                 graphics::options::crt_filter_option, graphics::options::crt_signal_option,
                 graphics::options::rt_option, graphics::options::rt_quality_option,
                 graphics::options::hdr_option, graphics::options::hdr_picture,
@@ -388,6 +395,7 @@ namespace recompui {
             settings.aspect_ratio = get_graphics_enum_value<ultramodern::renderer::AspectRatio>(graphics::options::ar_option, change_context);
             settings.framerate = get_graphics_enum_value<ultramodern::renderer::RefreshRate>(graphics::options::rr_option, change_context);
             settings.msaa = get_graphics_enum_value<ultramodern::renderer::Antialiasing>(graphics::options::msaa_option, change_context);
+            settings.filtering = get_graphics_enum_value<ultramodern::renderer::Filtering>(graphics::options::filtering_option, change_context);
             settings.crt = get_graphics_enum_value<CrtFilterOption>(graphics::options::crt_filter_option, change_context);
             settings.crt_signal = get_graphics_enum_value<CrtSignalOption>(graphics::options::crt_signal_option, change_context);
             settings.rt = get_graphics_enum_value<RayTracingOption>(graphics::options::rt_option, change_context);
@@ -413,6 +421,7 @@ namespace recompui {
                 config.update_option_value(graphics::options::rr_option, static_cast<uint32_t>(settings->framerate));
             }
             config.update_option_value(graphics::options::msaa_option, static_cast<uint32_t>(settings->msaa));
+            config.update_option_value(graphics::options::filtering_option, static_cast<uint32_t>(settings->filtering));
             config.update_option_value(graphics::options::crt_filter_option, static_cast<uint32_t>(settings->crt));
             if (settings->crt == CrtFilterOption::On) {
                 config.update_option_value(graphics::options::crt_signal_option, static_cast<uint32_t>(settings->crt_signal));
@@ -465,6 +474,7 @@ namespace recompui {
             new_config.api_option = get_graphics_enum_value<ultramodern::renderer::GraphicsApi>(graphics::options::api_option);
             new_config.ar_option = get_graphics_enum_value<ultramodern::renderer::AspectRatio>(graphics::options::ar_option);
             new_config.msaa_option = get_graphics_enum_value<ultramodern::renderer::Antialiasing>(graphics::options::msaa_option);
+            new_config.filtering_option = get_graphics_enum_value<ultramodern::renderer::Filtering>(graphics::options::filtering_option);
             new_config.rr_option = get_graphics_enum_value<ultramodern::renderer::RefreshRate>(graphics::options::rr_option);
             new_config.hpfb_option = get_graphics_enum_value<ultramodern::renderer::HighPrecisionFramebuffer>(graphics::options::hpfb_option);
             new_config.rr_manual_value = get_graphics_number_value<int>(graphics::options::rr_manual_value);
@@ -869,6 +879,14 @@ namespace recompui {
                 "<recomp-color primary>Note: This option won't be available if your GPU does not support programmable MSAA sample positions, as it is currently required to avoid rendering glitches.</recomp-color>",
                 antialiasing_options,
                 enhanced.msaa
+            );
+
+            config.add_enum_option(
+                graphics::options::filtering_option,
+                "Present Filtering",
+                "How the rendered image is filtered when presented to the window. <recomp-color primary>Bicubic (Sharpened)</recomp-color> uses a Catmull-Rom bicubic filter with a mild unsharp mask, which stays sharp when the internal resolution is below the window's. <recomp-color primary>Anti-Aliased Pixel Scaling</recomp-color> is the classic pixel-perfect scaling.",
+                filtering_options,
+                enhanced.filtering
             );
 
             config.add_enum_option(

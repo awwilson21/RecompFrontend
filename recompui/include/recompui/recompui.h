@@ -63,6 +63,11 @@ namespace recompui {
 
     ContextId get_launcher_context_id();
 
+    // [wcw] Show the launcher over the running game (menu-bar Return to Launcher):
+    // draw_hook normally auto-hides the launcher while the game is started; forcing
+    // it keeps it shown until Start Game (or game end) hides it again.
+    void show_launcher_context_forced();
+
     void init_styling(const std::filesystem::path& rcss_file);
     void init_prompt_context();
     void open_choice_prompt(

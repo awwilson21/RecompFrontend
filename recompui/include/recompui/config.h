@@ -65,6 +65,7 @@ namespace recompui {
                 inline const std::string api_option = "api_option";
                 inline const std::string ar_option = "ar_option";
                 inline const std::string msaa_option = "msaa_option";
+                inline const std::string filtering_option = "filtering_option";
                 inline const std::string rr_option = "rr_option";
                 inline const std::string hpfb_option = "hpfb_option";
                 inline const std::string rr_manual_value = "rr_manual_value";
