@@ -541,7 +541,7 @@ namespace recompui {
 
         static const std::string hdr_description =
             "<recomp-color warning>Experimental:</recomp-color> still being tuned, so expect rough edges. "
-            "Outputs in HDR on displays with Windows HDR turned on. Recommended with the CRT filter: it uses the display's extra "
+            "Outputs in HDR on HDR displays (Windows HDR on Windows, an XDR/EDR display on macOS). Recommended with the CRT filter: it uses the display's extra "
             "brightness for a stronger, more authentic phosphor mask without dimming the picture."
             "<br />"
             "<br />"
@@ -706,7 +706,7 @@ namespace recompui {
                 "<recomp-color primary>Custom</recomp-color>: your own mix (shown when no preset matches)."
                 "<br />"
                 "<br />"
-                "Ray tracing needs an RTX-class GPU with D3D12; HDR needs Windows HDR and a game restart.",
+                "Ray tracing needs an RTX-class GPU with D3D12; HDR needs an HDR display and a game restart.",
                 preset_options,
                 presets::Preset::Enhanced
             );
@@ -1033,6 +1033,16 @@ namespace recompui {
                 TextureEdgesOption::Original
             );
 
+            // [wcw rt] Both ray tracers (upstream RT64 RT and the WCW shadow raytracer) are
+            // D3D12/DXR-only implementations; there is no Metal ray tracing backend in
+            // plume, so on Apple these options could only ever be dead. Keep them
+            // registered but hidden there (same treatment the CRT options had before
+            // their Metal backend landed).
+#if defined(__APPLE__)
+            const bool rt_hidden = true;
+#else
+            const bool rt_hidden = false;
+#endif
             config.add_enum_option(
                 graphics::options::rt_option,
                 "Ray Tracing (Experimental)",
@@ -1042,7 +1052,8 @@ namespace recompui {
                 "<br />"
                 "<recomp-color primary>Requires an RTX-class GPU with DirectX Raytracing 1.1 and the D3D12 graphics API.</recomp-color> It has no effect otherwise.",
                 ray_tracing_options,
-                enhanced.rt
+                enhanced.rt,
+                rt_hidden
             );
 
             config.add_enum_option(
@@ -1055,7 +1066,8 @@ namespace recompui {
                 "<recomp-color primary>Ultra</recomp-color> keeps Quality's look with twice the rays and traces every pixel at any resolution, for the cleanest result; "
                 "it costs the most and suits fast GPUs.",
                 ray_tracing_quality_options,
-                enhanced.rt_quality
+                enhanced.rt_quality,
+                rt_hidden
             );
             {
                 config.add_option_hidden_dependency(
