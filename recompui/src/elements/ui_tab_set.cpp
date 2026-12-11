@@ -138,7 +138,7 @@ int TabSet::add_tab(std::string_view text) {
         tab->set_selected(false);
     }
 
-    return tabs.size() - 1;
+    return static_cast<int>(tabs.size() - 1);
 }
 
 void TabSet::set_active_tab(int tab_index, bool report_change) {

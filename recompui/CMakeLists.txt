@@ -112,6 +112,11 @@ target_compile_options(recompui PRIVATE
     -Wno-unused-parameter
 )
 
+if (CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    # rt64's vendored imgui headers (memset in ImDrawList ctors) warn here.
+    target_compile_options(recompui PRIVATE -Wno-nontrivial-memcall)
+endif()
+
 if (WIN32)
     add_compile_definitions(NOMINMAX)
 endif()

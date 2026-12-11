@@ -127,7 +127,7 @@ void recompinput::update_rumble() {
                 }
             }
             else {
-                auto &player = recompinput::players::get_player(i);
+                auto &player = recompinput::players::get_player(static_cast<int>(i));
                 if (player.controller != nullptr) {
                     do_rumble(player.controller, rumble_strength, duration);
                 }

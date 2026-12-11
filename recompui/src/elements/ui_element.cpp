@@ -254,6 +254,8 @@ void Element::ProcessEvent(Rml::Event &event) {
                 case Rml::Input::KeyIdentifier::KI_DOWN:
                     handle_event(Event::navigate_event(NavDirection::Down));
                     break;
+                default:
+                    break;
             }
         }
 
@@ -389,7 +391,7 @@ void Element::add_style(Style *style, const std::initializer_list<std::string_vi
 
     styles.emplace_back(style);
 
-    uint32_t initial_style_counter = style_names.size();
+    uint32_t initial_style_counter = static_cast<uint32_t>(style_names.size());
     for (const std::string_view &style_name : style_names) {
         if (style_active_set.find(style_name) != style_active_set.end()) {
             initial_style_counter--;

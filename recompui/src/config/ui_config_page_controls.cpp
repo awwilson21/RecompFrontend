@@ -88,7 +88,7 @@ GameInputRow::GameInputRow(
         for (size_t i = 0; i < recompinput::num_bindings_per_input; i++) {
             BindingButton *binding_button = context.create_element<BindingButton>(bindings_container, "");
             binding_button->add_pressed_callback([this, i, on_bind_click]() {
-               on_bind_click(this->input_id, i);
+               on_bind_click(this->input_id, static_cast<int>(i));
             });
             binding_button->set_debug_id("BindingButton (" + input_ctx.name + " Binding " + std::to_string(i) + ")");
             binding_buttons.push_back(binding_button);

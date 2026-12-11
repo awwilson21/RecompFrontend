@@ -158,7 +158,7 @@ void ConfigOptionEnum::update_value() {
         }
     }
     // No matching option, set invalid index so no option is selected
-    radio->set_index(enum_opt.options.size());
+    radio->set_index(static_cast<uint32_t>(enum_opt.options.size()));
 };
 
 void ConfigOptionEnum::update_disabled() {

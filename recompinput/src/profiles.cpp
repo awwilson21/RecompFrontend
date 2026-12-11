@@ -116,7 +116,7 @@ namespace recompinput {
         bool is_multiplayer_kb = false;
         if (device == InputDevice::Keyboard) {
             for (size_t i = 0; i < recompinput::players::get_number_of_assigned_players(); i++) {
-                if (get_mp_keyboard_profile_index(i) == profile_index) {
+                if (get_mp_keyboard_profile_index(static_cast<int>(i)) == profile_index) {
                     is_multiplayer_kb = true;
                     break;
                 }

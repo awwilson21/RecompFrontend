@@ -131,7 +131,7 @@ inline void return_string(uint8_t* rdram, recomp_context* ctx, const std::string
     }
     MEM_B(ret.size(), addr) = '\x00';
     
-    _return<PTR(char)>(ctx, addr);
+    _return<PTR(char)>(ctx, static_cast<PTR(char)>(addr));
 }
 
 inline std::string decode_string(uint8_t* rdram, PTR(char) str) {

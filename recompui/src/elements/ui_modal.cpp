@@ -207,6 +207,8 @@ void Modal::process_event(const Event &e) {
 
             break;
         }
+        default:
+            break;
     }
 }
 
@@ -354,6 +356,8 @@ void TabbedModal::process_event(const Event &e) {
             queue_update();
             break;
         }
+        default:
+            break;
     }
 
     Modal::process_event(e);

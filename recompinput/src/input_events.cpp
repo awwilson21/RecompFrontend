@@ -232,9 +232,9 @@ bool sdl_event_filter(void* userdata, SDL_Event* event) {
             float z = event->csensor.data[2] * rad_to_deg;
             ControllerState& state = recompinput::get_controller_state(event->csensor.which);
             uint64_t cur_timestamp = event->csensor.timestamp;
-            uint32_t delta_ms = cur_timestamp - state.prev_gyro_timestamp;
+            uint32_t delta_ms = static_cast<uint32_t>(cur_timestamp - state.prev_gyro_timestamp);
             state.motion.ProcessMotion(x, y, z, state.latest_accelerometer[0], state.latest_accelerometer[1], state.latest_accelerometer[2], delta_ms * 0.001f);
-            state.prev_gyro_timestamp = cur_timestamp;
+            state.prev_gyro_timestamp = static_cast<uint32_t>(cur_timestamp);
 
             float rot_x = 0.0f;
             float rot_y = 0.0f;
