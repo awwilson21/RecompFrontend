@@ -5,8 +5,10 @@
 #include <SDL2/SDL_video.h>
 #endif
 #include <chrono>
+#include <cmath>
 
 #include "rt64_render_hooks.h"
+#include "common/rt64_wcw_perf.h"
 
 #include "concurrentqueue.h"
 
@@ -699,6 +701,33 @@ void draw_hook(plume::RenderCommandList* command_list, plume::RenderFramebuffer*
         recompui::hide_context(recompui::get_launcher_context_id());
     }
 
+    // [wcw] FPS counter overlay: a lazily-created document shown at the top-left while the
+    // graphics option is on (gameplay only, so the launcher auto-show above is unaffected).
+    // Created here, before ui_state_mutex is taken below, because create_context locks it itself;
+    // shown/hidden/updated under the lock further down.
+    static recompui::ContextId fps_context = recompui::ContextId::null();
+    static Rml::Element* fps_element = nullptr;
+    bool fps_counter_enabled = false;
+    try {
+        fps_counter_enabled = std::get<bool>(recompui::config::get_graphics_config().get_option_value(
+            recompui::config::graphics::options::fps_counter));
+    }
+    catch (...) {
+        fps_counter_enabled = false;
+    }
+    if (fps_counter_enabled && fps_context == recompui::ContextId::null()) {
+        const std::string fps_rml =
+            "<rml><head><style>"
+            "body { margin: 0; }"
+            "#fps-counter { position: absolute; left: 8px; top: 8px; padding: 4px 8px; background-color: rgba(0,0,0,0.45); color: #ffffff; font-size: 20px; pointer-events: none; }"
+            "</style></head><body><div id=\"fps-counter\">-- FPS</div></body></rml>";
+        Rml::ElementDocument* fps_doc = ui_state->context->LoadDocumentFromMemory(fps_rml, "fps-counter");
+        fps_context = recompui::create_context(fps_doc);
+        fps_context.set_captures_input(false);
+        fps_context.set_captures_mouse(false);
+        fps_element = fps_doc->GetElementById("fps-counter");
+    }
+
     std::lock_guard lock{ ui_state_mutex };
 
     SDL_Event cur_event{};
@@ -906,6 +935,45 @@ void draw_hook(plume::RenderCommandList* command_list, plume::RenderFramebuffer*
 
     ui_state->update_primary_input(mouse_moved, non_mouse_interacted);
     ui_state->update_focus(mouse_moved, non_mouse_interacted);
+
+    // [wcw] FPS counter: show/hide with the option, refresh the text at 4 Hz from the present counter.
+    if (fps_context != recompui::ContextId::null()) {
+        const bool fps_want = fps_counter_enabled && ultramodern::is_game_started();
+        const bool fps_shown = ui_state->is_context_shown(fps_context);
+        if (fps_want && !fps_shown) {
+            ui_state->show_context(fps_context);
+        }
+        else if (!fps_want && fps_shown) {
+            ui_state->hide_context(fps_context);
+        }
+
+        if (fps_want && fps_element != nullptr) {
+            static uint64_t fps_last_count = 0;
+            static std::chrono::steady_clock::time_point fps_last_time{};
+            static double fps_ema = 0.0;
+            static int fps_shown_value = -1;
+            const auto fps_now = std::chrono::steady_clock::now();
+            const uint64_t fps_count = RT64::WcwPerf::presentCount();
+            if (fps_last_time != std::chrono::steady_clock::time_point{}) {
+                const double dt = std::chrono::duration<double>(fps_now - fps_last_time).count();
+                if (dt >= 0.25) {
+                    const double inst = double(fps_count - fps_last_count) / dt;
+                    fps_ema = (fps_ema > 0.0) ? (fps_ema * 0.5 + inst * 0.5) : inst;
+                    const int fps_value = int(std::lround(fps_ema));
+                    if (fps_value != fps_shown_value) {
+                        fps_shown_value = fps_value;
+                        fps_element->SetInnerRML(std::to_string(fps_value) + " FPS");
+                    }
+                    fps_last_count = fps_count;
+                    fps_last_time = fps_now;
+                }
+            }
+            else {
+                fps_last_count = fps_count;
+                fps_last_time = fps_now;
+            }
+        }
+    }
 
     if (recompui::is_any_context_shown()) {
         if (recompui::is_context_shown(recompui::get_launcher_context_id())) {

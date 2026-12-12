@@ -1,4 +1,6 @@
 #include "librecomp/config.hpp"
+#include "librecomp/files.hpp"
+#include "librecomp/game.hpp"
 #include "recompui/config.h"
 #include "recompui/renderer.h"
 #include "recompui/program_config.h"
@@ -14,6 +16,8 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <filesystem>
+#include <iomanip>
 #include <cstdlib>
 #include <mutex>
 #include <thread>
@@ -30,36 +34,23 @@ namespace recompui {
         }
 
         static ultramodern::renderer::WindowMode wm_default() {
-            return is_steam_deck() ? ultramodern::renderer::WindowMode::Fullscreen : ultramodern::renderer::WindowMode::Windowed;
+            return ultramodern::renderer::WindowMode::Fullscreen;
         }
 
         using EnumOptionVector = const std::vector<recomp::config::ConfigOptionEnumOption>;
-        static EnumOptionVector resolution_options = {
-            {ultramodern::renderer::Resolution::Original, "Original", "Original"},
-            {ultramodern::renderer::Resolution::Original2x, "Original2x", "Original 2x"},
-            {ultramodern::renderer::Resolution::Auto, "Auto", "Auto"},
+        // [wcw] Rendering mode (graphics_rules.h): Legacy (fixed 480p-class), Native (window/fullscreen
+        // size), SS 2x / SS 4x (supersampled at 2x / 4x linear and box-filtered down).
+        enum class RenderModeOption {
+            Legacy = 0,
+            Native = 1,
+            SS2 = 2,
+            SS4 = 4,
         };
-
-        enum class DownsamplingOption {
-            Off = 0,
-            X2 = 2,
-            X4 = 4,
-        };
-        static EnumOptionVector downsampling_options = {
-            {DownsamplingOption::Off, "Off"},
-            {DownsamplingOption::X2, "2x"},
-            {DownsamplingOption::X4, "4x"},
-        };
-
-        // [wcw] Supersampling at Auto resolution: renders at twice the window's scale and box-filters it down
-        // (graphics_rules.h). Stored like Downsampling Quality (Off = 0, 2x = 2).
-        enum class SupersamplingOption {
-            Off = 0,
-            X2 = 2,
-        };
-        static EnumOptionVector supersampling_options = {
-            {SupersamplingOption::Off, "Off"},
-            {SupersamplingOption::X2, "2x"},
+        static EnumOptionVector render_mode_options = {
+            {RenderModeOption::Legacy, "Legacy", "Legacy"},
+            {RenderModeOption::Native, "Native", "Native"},
+            {RenderModeOption::SS2, "SS2", "SS 2x"},
+            {RenderModeOption::SS4, "SS4", "SS 4x (Not Recommended)"},
         };
 
         static EnumOptionVector window_mode_options = {
@@ -179,20 +170,6 @@ namespace recompui {
             // {ultramodern::renderer::AspectRatio::Manual, "Manual"},
         };
 
-        static EnumOptionVector filtering_options = {
-            {ultramodern::renderer::Filtering::Nearest, "Nearest"},
-            {ultramodern::renderer::Filtering::Linear, "Linear"},
-            {ultramodern::renderer::Filtering::AntiAliasedPixelScaling, "Anti-Aliased Pixel Scaling", "Pixel Scaling"},
-            {ultramodern::renderer::Filtering::Bicubic, "Bicubic (Sharpened)"},
-        };
-
-        static EnumOptionVector antialiasing_options = {
-            {ultramodern::renderer::Antialiasing::None, "None"},
-            {ultramodern::renderer::Antialiasing::MSAA2X, "MSAA2X", "2X"},
-            {ultramodern::renderer::Antialiasing::MSAA4X, "MSAA4X", "4X"},
-            {ultramodern::renderer::Antialiasing::MSAA8X, "MSAA8X", "8X"},
-        };
-
         static EnumOptionVector refresh_rate_options = {
             {ultramodern::renderer::RefreshRate::Original, "Original"},
             {ultramodern::renderer::RefreshRate::Display, "Display"},
@@ -233,28 +210,6 @@ namespace recompui {
             {ultramodern::renderer::HUDRatioMode::Full, "Expand"},
         };
 
-        static const std::string get_downsampling_details(ultramodern::renderer::Resolution res_option, DownsamplingOption ds_option) {
-            switch (res_option) {
-                default:
-                case ultramodern::renderer::Resolution::Auto:
-                    return "";
-                case ultramodern::renderer::Resolution::Original:
-                    if (ds_option == DownsamplingOption::X2) {
-                        return "Rendered in 480p and scaled to 240p";
-                    } else if (ds_option == DownsamplingOption::X4) {
-                        return "Rendered in 960p and scaled to 240p";
-                    }
-                    return "";
-                case ultramodern::renderer::Resolution::Original2x:
-                    if (ds_option == DownsamplingOption::X2) {
-                        return "Rendered in 960p and scaled to 480p";
-                    } else if (ds_option == DownsamplingOption::X4) {
-                        return "Rendered in 4K and scaled to 480p";
-                    }
-                    return "";
-            }
-        }
-
         using OptionChangeContext = recomp::config::OptionChangeContext;
 
         static recomp::config::ConfigValueVariant get_graphics_value_variant(const std::string& key, OptionChangeContext change_context) {
@@ -282,11 +237,6 @@ namespace recompui {
 
         static bool get_graphics_bool_value(const std::string& key, OptionChangeContext change_context = OptionChangeContext::Permanent) {
             return std::get<bool>(get_graphics_value_variant(key, change_context));
-        }
-
-        static void determine_downsampling_display(ultramodern::renderer::Resolution res_option, OptionChangeContext change_context) {
-            DownsamplingOption ds_opt = get_graphics_enum_value<DownsamplingOption>(graphics::options::ds_option, change_context);
-            get_graphics_config().update_option_enum_details(graphics::options::ds_option, get_downsampling_details(res_option, ds_opt));
         }
 
         static std::string get_framerate_text(uint32_t refresh_rate) {
@@ -356,10 +306,9 @@ namespace recompui {
             }).detach();
         }
 
-        // [wcw] Graphics presets (graphics_presets.h). The display's refresh rate and the GPU's MSAA levels arrive once
-        // the renderer runs; until then the presets assume MSAA 4x (no preset depends on the display rate now, #165).
+        // [wcw] Graphics presets (graphics_presets.h). The display's refresh rate arrives once the
+        // renderer runs (no preset depends on it now, #165).
         static std::atomic<uint32_t> preset_display_rate = 0;
-        static std::atomic<ultramodern::renderer::Antialiasing> preset_max_msaa = ultramodern::renderer::Antialiasing::MSAA4X;
         // Set while the tab itself changes the preset or its options, so those changes aren't taken as the player's.
         static bool syncing_preset = false;
 
@@ -374,7 +323,7 @@ namespace recompui {
         // The options a preset sets.
         static const std::vector<std::string> &preset_option_ids() {
             static const std::vector<std::string> ids = {
-                graphics::options::ar_option, graphics::options::rr_option, graphics::options::msaa_option, graphics::options::filtering_option,
+                graphics::options::ar_option, graphics::options::rr_option,
                 graphics::options::crt_filter_option, graphics::options::crt_signal_option,
                 graphics::options::rt_option, graphics::options::rt_quality_option,
                 graphics::options::hdr_option, graphics::options::hdr_picture,
@@ -386,7 +335,6 @@ namespace recompui {
             presets::Limits limits;
             limits.smooth_rate = recompui::programconfig::get_frame_interpolation().smooth_rate;
             limits.display_rate = preset_display_rate;
-            limits.max_msaa = preset_max_msaa;
             return limits;
         }
 
@@ -394,8 +342,6 @@ namespace recompui {
             presets::Settings settings;
             settings.aspect_ratio = get_graphics_enum_value<ultramodern::renderer::AspectRatio>(graphics::options::ar_option, change_context);
             settings.framerate = get_graphics_enum_value<ultramodern::renderer::RefreshRate>(graphics::options::rr_option, change_context);
-            settings.msaa = get_graphics_enum_value<ultramodern::renderer::Antialiasing>(graphics::options::msaa_option, change_context);
-            settings.filtering = get_graphics_enum_value<ultramodern::renderer::Filtering>(graphics::options::filtering_option, change_context);
             settings.crt = get_graphics_enum_value<CrtFilterOption>(graphics::options::crt_filter_option, change_context);
             settings.crt_signal = get_graphics_enum_value<CrtSignalOption>(graphics::options::crt_signal_option, change_context);
             settings.rt = get_graphics_enum_value<RayTracingOption>(graphics::options::rt_option, change_context);
@@ -420,8 +366,6 @@ namespace recompui {
             if (limits.smooth_rate > 0) {
                 config.update_option_value(graphics::options::rr_option, static_cast<uint32_t>(settings->framerate));
             }
-            config.update_option_value(graphics::options::msaa_option, static_cast<uint32_t>(settings->msaa));
-            config.update_option_value(graphics::options::filtering_option, static_cast<uint32_t>(settings->filtering));
             config.update_option_value(graphics::options::crt_filter_option, static_cast<uint32_t>(settings->crt));
             if (settings->crt == CrtFilterOption::On) {
                 config.update_option_value(graphics::options::crt_signal_option, static_cast<uint32_t>(settings->crt_signal));
@@ -465,16 +409,34 @@ namespace recompui {
             }
         }
 
+        // [wcw] Custom defaults: while the "Save Settings as Default" option is on, every Apply also
+        // writes the current settings to graphics_defaults.json. On a fresh profile (no graphics.json
+        // yet) that file is copied into place before the config loads, so the custom defaults become
+        // the starting settings instead of the built-in ones.
+        static std::filesystem::path graphics_defaults_path() {
+            return recomp::get_config_path() / "graphics_defaults.json";
+        }
+
+        static void save_graphics_defaults() {
+            nlohmann::json defaults = get_graphics_config().get_json_config();
+            defaults.erase(graphics::options::save_as_default);
+            std::ofstream out = recomp::open_output_file_with_backup(graphics_defaults_path());
+            if (out.good()) {
+                out << std::setw(4) << defaults;
+                out.close();
+                recomp::finalize_output_file_with_backup(graphics_defaults_path());
+            }
+        }
+
         static void apply_graphics_config() {
             ultramodern::renderer::GraphicsConfig new_config;
             new_config.developer_mode = get_graphics_bool_value(graphics::options::developer_mode);
-            new_config.res_option = get_graphics_enum_value<ultramodern::renderer::Resolution>(graphics::options::res_option);
             new_config.wm_option = get_graphics_enum_value<ultramodern::renderer::WindowMode>(graphics::options::wm_option);
             new_config.hr_option = get_graphics_enum_value<ultramodern::renderer::HUDRatioMode>(graphics::options::hr_option);
             new_config.api_option = get_graphics_enum_value<ultramodern::renderer::GraphicsApi>(graphics::options::api_option);
             new_config.ar_option = get_graphics_enum_value<ultramodern::renderer::AspectRatio>(graphics::options::ar_option);
-            new_config.msaa_option = get_graphics_enum_value<ultramodern::renderer::Antialiasing>(graphics::options::msaa_option);
-            new_config.filtering_option = get_graphics_enum_value<ultramodern::renderer::Filtering>(graphics::options::filtering_option);
+            new_config.msaa_option = ultramodern::renderer::Antialiasing::None;
+            new_config.filtering_option = ultramodern::renderer::Filtering::Linear;
             new_config.rr_option = get_graphics_enum_value<ultramodern::renderer::RefreshRate>(graphics::options::rr_option);
             new_config.hpfb_option = get_graphics_enum_value<ultramodern::renderer::HighPrecisionFramebuffer>(graphics::options::hpfb_option);
             new_config.rr_manual_value = get_graphics_number_value<int>(graphics::options::rr_manual_value);
@@ -483,10 +445,11 @@ namespace recompui {
             recompui::framerate::apply_choice(new_config.rr_option, new_config.rr_manual_value,
                 recompui::programconfig::get_frame_interpolation().smooth_rate);
 
-            // [wcw] How many times the output size the game renders at: Downsampling Quality at Original and
-            // Original 2x, Supersampling at Auto (graphics_rules.h).
-            new_config.ds_option = recompui::graphics_rules::downsample_multiplier(new_config.res_option,
-                get_graphics_enum_value<int>(graphics::options::ds_option), get_graphics_enum_value<int>(graphics::options::ss_option));
+            // [wcw] Rendering mode: internal resolution class + supersample multiplier (graphics_rules.h).
+            const auto render_mode_cfg = recompui::graphics_rules::render_mode_config(
+                get_graphics_enum_value<int>(graphics::options::render_mode));
+            new_config.res_option = render_mode_cfg.resolution;
+            new_config.ds_option = render_mode_cfg.multiplier;
 
             ultramodern::renderer::set_graphics_config(new_config);
 
@@ -510,33 +473,12 @@ namespace recompui {
 
             graphics::apply_hdr_settings();
 
+            if (get_graphics_bool_value(graphics::options::save_as_default)) {
+                save_graphics_defaults();
+            }
+
             static std::once_flag stress_once;
             std::call_once(stress_once, start_settings_stress);
-        }
-
-        void graphics::update_msaa_supported(bool supported) {
-            recomp::config::Config &config = get_graphics_config();
-            if (!supported) {
-                preset_max_msaa = ultramodern::renderer::Antialiasing::None;
-                config.update_option_enum_details(
-                    graphics::options::msaa_option,
-                    supported ? "Available" : "Not available (missing sample positions support)"
-                );
-                config.update_option_disabled(
-                    graphics::options::msaa_option,
-                    true
-                );
-            } else {
-                // [wcw] RT64's levels are listed in the same order as ultramodern's (None, 2X, 4X, 8X).
-                const auto max_msaa = static_cast<ultramodern::renderer::Antialiasing>(recompui::renderer::RT64MaxMSAA());
-                // The presets use up to 4X.
-                preset_max_msaa = std::min(max_msaa, ultramodern::renderer::Antialiasing::MSAA4X);
-                for (auto level : { ultramodern::renderer::Antialiasing::MSAA2X, ultramodern::renderer::Antialiasing::MSAA4X, ultramodern::renderer::Antialiasing::MSAA8X }) {
-                    if (!recompui::graphics_rules::msaa_level_supported(level, max_msaa)) {
-                        config.update_enum_option_disabled(graphics::options::msaa_option, static_cast<uint32_t>(level), true);
-                    }
-                }
-            }
         }
 
         static const std::string hdr_description =
@@ -671,6 +613,15 @@ namespace recompui {
         recomp::config::Config &create_graphics_tab(const std::string &name) {
             created_graphics_config = true;
 
+            // [wcw] Fresh profile: start from the saved custom defaults when there is no config yet.
+            {
+                const std::filesystem::path graphics_path = recomp::get_config_path() / "graphics.json";
+                std::error_code ec;
+                if (!std::filesystem::exists(graphics_path, ec) && std::filesystem::exists(graphics_defaults_path(), ec)) {
+                    std::filesystem::copy_file(graphics_defaults_path(), graphics_path, ec);
+                }
+            }
+
             recomp::config::Config &config = recompui::config::create_config_tab(name, graphics::id, true);
             config.set_save_callback(apply_graphics_config);
             config.set_load_callback([]() {
@@ -697,7 +648,7 @@ namespace recompui {
                 "<br />"
                 "<recomp-color primary>Authentic</recomp-color>: 4:3, 30 fps, CRT filter."
                 "<br />"
-                "<recomp-color primary>Enhanced</recomp-color> (default): widescreen, smooth motion, MSAA 4x."
+                "<recomp-color primary>Enhanced</recomp-color> (default): widescreen, smooth motion."
                 "<br />"
                 "<recomp-color primary>Enhanced RT</recomp-color>: Enhanced plus ray tracing (Balanced)."
                 "<br />"
@@ -724,92 +675,33 @@ namespace recompui {
             }
 
             config.add_enum_option(
-                graphics::options::res_option,
-                "Resolution",
-                "Sets the output resolution of the game. <recomp-color primary>Original</recomp-color> matches the game's original 240p resolution. <recomp-color primary>Original 2x</recomp-color> will render at 480p. <recomp-color primary>Auto</recomp-color> will scale based on the game window's resolution.",
-                resolution_options,
-                ultramodern::renderer::Resolution::Auto
+                graphics::options::render_mode,
+                "Rendering",
+                "<recomp-color primary>Legacy</recomp-color>: a fixed 480p-class internal resolution (960p rendered, 480p output), the classic low-res look. "
+                "<recomp-color primary>Native</recomp-color>: renders at the window/fullscreen resolution with no supersampling. "
+                "<recomp-color primary>SS 2x</recomp-color>: supersampled at twice the linear resolution (4x pixels) and box-filtered down \u2014 smoother edges, demanding. "
+                "<br />"
+                "<br />"
+                "<recomp-color warning>SS 4x is not recommended:</recomp-color> sixteen times the pixels (10240x6400 at a 2560x1600 fullscreen) means "
+                "multi-GB framebuffers and well under 60 fps on most GPUs. At 120 fps every in-between frame is rendered at that size too.",
+                render_mode_options,
+                RenderModeOption::Native
             );
-            {
-                config.add_option_change_callback(
-                    graphics::options::res_option,
-                    [](recomp::config::ConfigValueVariant cur_value, recomp::config::ConfigValueVariant prev_value, OptionChangeContext change_context) {
-                        auto new_opt = static_cast<ultramodern::renderer::Resolution>(std::get<uint32_t>(cur_value));
-                        determine_downsampling_display(new_opt, change_context);
-                    }
-                );
-            }
 
-            config.add_enum_option(
-                graphics::options::ds_option,
-                "Downsampling Quality",
-                "Renders at a higher resolution and scales it down to the output resolution for increased quality. For <recomp-color primary>Original</recomp-color> and <recomp-color primary>Original 2x</recomp-color> resolution; <recomp-color primary>Auto</recomp-color> has <recomp-color primary>Supersampling</recomp-color> instead."
-                "<br />"
-                "<br />"
-                "Note: <recomp-color primary>4x</recomp-color> downsampling quality at <recomp-color primary>Original 2x</recomp-color> resolution may cause performance issues on low end devices, as it will cause the game to render <recomp-color warning>at almost 4k internal resolution</recomp-color>.",
-                downsampling_options,
-                DownsamplingOption::Off
+            config.add_bool_option(
+                graphics::options::fps_counter,
+                "FPS Counter",
+                "Shows the presented frames per second in the top-left corner of the screen.",
+                false
             );
-            {
-                config.add_option_change_callback(
-                    graphics::options::ds_option,
-                    [](recomp::config::ConfigValueVariant cur_value, recomp::config::ConfigValueVariant prev_value, OptionChangeContext change_context) {
-                        auto resolution_opt = get_graphics_enum_value<ultramodern::renderer::Resolution>(graphics::options::res_option, change_context);
-                        determine_downsampling_display(resolution_opt, change_context);
-                    }
-                );
 
-                // [wcw] Auto shows Supersampling in its place (it used to show this option disabled).
-                config.add_option_hidden_dependency(
-                    graphics::options::ds_option,
-                    graphics::options::res_option,
-                    ultramodern::renderer::Resolution::Auto
-                );
-    
-                config.on_json_parse_option(graphics::options::ds_option, [](const nlohmann::json& j) {
-                    return j.get<uint32_t>();
-                });
-    
-                config.on_json_serialize_option(graphics::options::ds_option, [](const recomp::config::ConfigValueVariant& value) {
-                    return nlohmann::json(std::get<uint32_t>(value));
-                });
-            }
-
-            // [wcw] Supersampling: Downsampling Quality's counterpart at Auto resolution.
-            config.add_enum_option(
-                graphics::options::ss_option,
-                "Supersampling",
-                "Renders at twice the resolution and scales it down to the window for smoother edges. Unlike MSAA, it also "
-                "smooths cut-out edges such as ropes, cages and ladders, and steadies shimmering textures."
-                "<br />"
-                "<br />"
-                "<recomp-color warning>Note:</recomp-color> <recomp-color primary>2x</recomp-color> renders four times the pixels "
-                "and is demanding at high window sizes: about 4K internally for a 1080p window. Ray tracing still traces at the window's size. "
-                "At 120 fps every in-between frame is rendered at that size too: with a 4K window, expect well under 120 fps and "
-                "several GB of video memory.",
-                supersampling_options,
-                SupersamplingOption::Off
+            config.add_bool_option(
+                graphics::options::save_as_default,
+                "Save Settings as Default",
+                "While on, pressing Apply also saves these settings as the defaults for new configs "
+                "(used when no graphics settings have been saved yet).",
+                false
             );
-            {
-                config.add_option_hidden_dependency(
-                    graphics::options::ss_option,
-                    graphics::options::res_option,
-                    ultramodern::renderer::Resolution::Original,
-                    ultramodern::renderer::Resolution::Original2x
-                );
-
-                config.on_json_parse_option(graphics::options::ss_option, [](const nlohmann::json& j) {
-                    // Configs saved before this option existed have no value for it (null): use the default.
-                    if (!j.is_number_unsigned()) {
-                        return uint32_t(SupersamplingOption::Off);
-                    }
-                    return j.get<uint32_t>();
-                });
-
-                config.on_json_serialize_option(graphics::options::ss_option, [](const recomp::config::ConfigValueVariant& value) {
-                    return nlohmann::json(std::get<uint32_t>(value));
-                });
-            }
 
             config.add_enum_option(
                 graphics::options::ar_option,
@@ -869,25 +761,6 @@ namespace recompui {
                     return static_cast<uint32_t>(recompui::framerate::parse_saved_option(j, smooth_rate));
                 });
             }
-
-            config.add_enum_option(
-                graphics::options::msaa_option,
-                "MS Anti-Aliasing",
-                "Sets the multisample anti-aliasing (MSAA) quality level. This reduces jagged edges in the final image at the expense of rendering performance."
-                "<br />"
-                "<br />"
-                "<recomp-color primary>Note: This option won't be available if your GPU does not support programmable MSAA sample positions, as it is currently required to avoid rendering glitches.</recomp-color>",
-                antialiasing_options,
-                enhanced.msaa
-            );
-
-            config.add_enum_option(
-                graphics::options::filtering_option,
-                "Present Filtering",
-                "How the rendered image is filtered when presented to the window. <recomp-color primary>Bicubic (Sharpened)</recomp-color> uses a Catmull-Rom bicubic filter with a mild unsharp mask, which stays sharp when the internal resolution is below the window's. <recomp-color primary>Anti-Aliased Pixel Scaling</recomp-color> is the classic pixel-perfect scaling.",
-                filtering_options,
-                enhanced.filtering
-            );
 
             config.add_enum_option(
                 graphics::options::hr_option,

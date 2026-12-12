@@ -3,14 +3,8 @@
 #include <algorithm>
 
 namespace recompui::config::presets {
-    using ultramodern::renderer::Antialiasing;
     using ultramodern::renderer::AspectRatio;
-    using ultramodern::renderer::Filtering;
     using ultramodern::renderer::RefreshRate;
-
-    static Antialiasing capped_msaa(Antialiasing msaa, const Limits &limits) {
-        return std::min(msaa, limits.max_msaa);
-    }
 
     std::optional<Settings> settings_for(Preset preset, const Limits &limits) {
         const bool smooth = limits.smooth_rate > 0;
@@ -20,9 +14,7 @@ namespace recompui::config::presets {
             // The game as it shipped, on a period TV.
             settings.aspect_ratio = AspectRatio::Original;
             settings.framerate = RefreshRate::Original;
-            settings.msaa = Antialiasing::None;
-            settings.filtering = Filtering::AntiAliasedPixelScaling;
-            settings.crt = CrtFilterOption::On;
+                                    settings.crt = CrtFilterOption::On;
             settings.crt_signal = CrtSignalOption::Composite;
             break;
         case Preset::Enhanced:
@@ -30,9 +22,7 @@ namespace recompui::config::presets {
             // The default. Enhanced Ray Tracing is the same with ray tracing on.
             settings.aspect_ratio = AspectRatio::Expand;
             settings.framerate = smooth ? RefreshRate::Manual : RefreshRate::Original;
-            settings.msaa = Antialiasing::MSAA4X;
-            settings.filtering = Filtering::Bicubic;
-            settings.rt = (preset == Preset::EnhancedRayTracing) ? RayTracingOption::On : RayTracingOption::Off;
+                                    settings.rt = (preset == Preset::EnhancedRayTracing) ? RayTracingOption::On : RayTracingOption::Off;
             settings.rt_quality = RayTracingQuality::Balanced;
             break;
         case Preset::Max:
@@ -40,9 +30,7 @@ namespace recompui::config::presets {
             // The smooth rate, never twice it (aki-roadmap#165): ray tracing at Ultra and 120 fps falls to ~7 frames
             // a second, so Max on a 120 Hz+ display was a slideshow. 120 fps stays in the Framerate menu.
             settings.framerate = smooth ? RefreshRate::Manual : RefreshRate::Original;
-            settings.msaa = Antialiasing::MSAA4X;
-            settings.filtering = Filtering::Bicubic;
-            settings.rt = RayTracingOption::On;
+                                    settings.rt = RayTracingOption::On;
             settings.rt_quality = RayTracingQuality::Ultra;
             settings.hdr = HdrOption::On;
             settings.hdr_picture = HdrPictureOption::Auto;
@@ -52,8 +40,7 @@ namespace recompui::config::presets {
             return std::nullopt;
         }
 
-        settings.msaa = capped_msaa(settings.msaa, limits);
-        return settings;
+                return settings;
     }
 
     bool matches(Preset preset, const Settings &current, const Limits &limits) {
@@ -64,9 +51,7 @@ namespace recompui::config::presets {
 
         return (current.aspect_ratio == wanted->aspect_ratio) &&
             ((limits.smooth_rate == 0) || (current.framerate == wanted->framerate)) &&
-            (capped_msaa(current.msaa, limits) == wanted->msaa) &&
-            (current.filtering == wanted->filtering) &&
-            (current.crt == wanted->crt) &&
+                                    (current.crt == wanted->crt) &&
             ((current.crt == CrtFilterOption::Off) || (current.crt_signal == wanted->crt_signal)) &&
             (current.rt == wanted->rt) &&
             ((current.rt == RayTracingOption::Off) || (current.rt_quality == wanted->rt_quality)) &&

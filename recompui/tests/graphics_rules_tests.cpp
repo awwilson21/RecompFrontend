@@ -1,44 +1,40 @@
-// [wcw] Unit tests for the Resolution / Downsampling / Supersampling and MSAA rules (src/config/graphics_rules).
+// [wcw] Unit tests for the Rendering mode rules (src/config/graphics_rules).
 // Built and run as part of every recompui build (RECOMPUI_WCW_TESTS); a failure fails the build.
 
 #include "graphics_rules.h"
 
 #include "wcw_test.h"
 
-using ultramodern::renderer::Antialiasing;
 using ultramodern::renderer::Resolution;
 using namespace recompui::graphics_rules;
 
-TEST_CASE("supersampling: Auto renders at twice the window's scale with Supersampling 2x") {
-    CHECK_EQ(downsample_multiplier(Resolution::Auto, 0, 2), 2);
-    CHECK_EQ(downsample_multiplier(Resolution::Auto, 0, 0), 1);
-    // Downsampling Quality is for Original and Original 2x; at Auto it no longer forces 1x (it used to), but it
-    // doesn't apply either: a saved 4x there doesn't turn on supersampling.
-    CHECK_EQ(downsample_multiplier(Resolution::Auto, 4, 0), 1);
-    CHECK_EQ(downsample_multiplier(Resolution::Auto, 4, 2), 2);
+template <typename T>
+static int val(T value) {
+    return static_cast<int>(value);
 }
 
-TEST_CASE("supersampling: Auto caps at 2x whatever the saved value") {
-    CHECK_EQ(downsample_multiplier(Resolution::Auto, 0, 4), 2);
-    CHECK_EQ(downsample_multiplier(Resolution::Auto, 0, 1), 1);
-    CHECK_EQ(downsample_multiplier(Resolution::Auto, 0, -3), 1);
+TEST_CASE("rendering: Legacy is Original2x at 2x, Native is Auto at 1x, SS2/SS4 scale Auto") {
+    const RenderModeConfig legacy = render_mode_config(0);
+    CHECK_EQ(val(legacy.resolution), val(Resolution::Original2x));
+    CHECK_EQ(legacy.multiplier, 2);
+
+    const RenderModeConfig native = render_mode_config(1);
+    CHECK_EQ(val(native.resolution), val(Resolution::Auto));
+    CHECK_EQ(native.multiplier, 1);
+
+    const RenderModeConfig ss2 = render_mode_config(2);
+    CHECK_EQ(val(ss2.resolution), val(Resolution::Auto));
+    CHECK_EQ(ss2.multiplier, 2);
+
+    const RenderModeConfig ss4 = render_mode_config(4);
+    CHECK_EQ(val(ss4.resolution), val(Resolution::Auto));
+    CHECK_EQ(ss4.multiplier, 4);
 }
 
-TEST_CASE("supersampling: Original and Original 2x keep Downsampling Quality and ignore Supersampling") {
-    for (Resolution resolution : { Resolution::Original, Resolution::Original2x }) {
-        CHECK_EQ(downsample_multiplier(resolution, 0, 2), 1);
-        CHECK_EQ(downsample_multiplier(resolution, 2, 0), 2);
-        CHECK_EQ(downsample_multiplier(resolution, 4, 2), 4);
+TEST_CASE("rendering: unknown values fall back to Native") {
+    for (int mode : { -3, 3, 99 }) {
+        const RenderModeConfig config = render_mode_config(mode);
+        CHECK_EQ(val(config.resolution), val(Resolution::Auto));
+        CHECK_EQ(config.multiplier, 1);
     }
-}
-
-TEST_CASE("msaa: 8x is offered only on devices that support it") {
-    CHECK(msaa_level_supported(Antialiasing::MSAA8X, Antialiasing::MSAA8X));
-    CHECK(!msaa_level_supported(Antialiasing::MSAA8X, Antialiasing::MSAA4X));
-    CHECK(!msaa_level_supported(Antialiasing::MSAA8X, Antialiasing::None));
-    CHECK(msaa_level_supported(Antialiasing::MSAA4X, Antialiasing::MSAA8X));
-    CHECK(!msaa_level_supported(Antialiasing::MSAA4X, Antialiasing::MSAA2X));
-    CHECK(msaa_level_supported(Antialiasing::MSAA2X, Antialiasing::MSAA2X));
-    CHECK(!msaa_level_supported(Antialiasing::MSAA2X, Antialiasing::None));
-    CHECK(msaa_level_supported(Antialiasing::None, Antialiasing::None));
 }

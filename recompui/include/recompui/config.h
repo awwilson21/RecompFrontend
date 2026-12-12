@@ -59,19 +59,17 @@ namespace recompui {
                 inline const std::string developer_mode = "developer_mode";
                 // [wcw] Graphics presets (src/config/graphics_presets.h).
                 inline const std::string preset = "graphics_preset";
-                inline const std::string res_option = "res_option";
                 inline const std::string wm_option = "wm_option";
                 inline const std::string hr_option = "hr_option";
                 inline const std::string api_option = "api_option";
                 inline const std::string ar_option = "ar_option";
-                inline const std::string msaa_option = "msaa_option";
-                inline const std::string filtering_option = "filtering_option";
                 inline const std::string rr_option = "rr_option";
                 inline const std::string hpfb_option = "hpfb_option";
                 inline const std::string rr_manual_value = "rr_manual_value";
-                inline const std::string ds_option = "ds_option";
-                // [wcw] Supersampling at Auto resolution (Off / 2x).
-                inline const std::string ss_option = "ss_option";
+                // [wcw] Rendering mode (Legacy / Native / SS 2x / SS 4x) and the FPS counter overlay toggle.
+                inline const std::string render_mode = "render_mode";
+                inline const std::string fps_counter = "fps_counter";
+                inline const std::string save_as_default = "save_as_default";
                 // [wcw rt] Experimental hybrid ray tracing (RT64 WcwRaytracer).
                 // [wcw] Sharp bilinear for point-sampled 2D art (RT64 WcwTextureEdges).
                 inline const std::string texture_edges_option = "texture_edges_option";
@@ -88,7 +86,6 @@ namespace recompui {
                 inline const std::string hdr_custom_nits = "hdr_custom_nits";
             }
     
-            void update_msaa_supported(bool supported);
             void update_refresh_rate(uint32_t refresh_rate);
             void toggle_fullscreen();
             // [wcw hdr] Hands the saved HDR settings to RT64; called before the renderer creates its swap chain.

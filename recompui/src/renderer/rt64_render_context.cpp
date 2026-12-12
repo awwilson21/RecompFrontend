@@ -27,8 +27,6 @@
 
 using namespace recompui;
 
-static RT64::UserConfiguration::Antialiasing device_max_msaa = RT64::UserConfiguration::Antialiasing::None;
-static bool sample_positions_supported = false;
 static bool high_precision_fb_enabled = false;
 
 static uint8_t DMEM[0x1000];
@@ -69,19 +67,6 @@ unsigned int DPC_PIPEBUSY_REG = 0;
 unsigned int DPC_TMEM_REG = 0;
 
 void dummy_check_interrupts() {}
-
-RT64::UserConfiguration::Antialiasing compute_max_supported_aa(plume::RenderSampleCounts bits) {
-    if (bits & plume::RenderSampleCount::Bits::COUNT_2) {
-        if (bits & plume::RenderSampleCount::Bits::COUNT_4) {
-            if (bits & plume::RenderSampleCount::Bits::COUNT_8) {
-                return RT64::UserConfiguration::Antialiasing::MSAA8X;
-            }
-            return RT64::UserConfiguration::Antialiasing::MSAA4X;
-        }
-        return RT64::UserConfiguration::Antialiasing::MSAA2X;
-    };
-    return RT64::UserConfiguration::Antialiasing::None;
-}
 
 RT64::UserConfiguration::AspectRatio to_rt64(ultramodern::renderer::AspectRatio option) {
     switch (option) {
@@ -356,21 +341,6 @@ renderer::RT64Context::RT64Context(uint8_t* rdram, ultramodern::renderer::Window
     // Set the application's fullscreen state.
     app->setFullScreen(cur_config.wm_option == ultramodern::renderer::WindowMode::Fullscreen);
 
-    // Check if the selected device actually supports MSAA sample positions and MSAA for for the formats that will be used
-    // and downgrade the configuration accordingly.
-    if (app->device->getCapabilities().sampleLocations) {
-        plume::RenderSampleCounts color_sample_counts = app->device->getSampleCountsSupported(plume::RenderFormat::R8G8B8A8_UNORM);
-        plume::RenderSampleCounts depth_sample_counts = app->device->getSampleCountsSupported(plume::RenderFormat::D32_FLOAT);
-        plume::RenderSampleCounts common_sample_counts = color_sample_counts & depth_sample_counts;
-        device_max_msaa = compute_max_supported_aa(common_sample_counts);
-        sample_positions_supported = true;
-    }
-    else {
-        device_max_msaa = RT64::UserConfiguration::Antialiasing::None;
-        sample_positions_supported = false;
-    }
-
-    recompui::config::graphics::update_msaa_supported(sample_positions_supported);
     recompui::config::graphics::update_hdr_status(RT64::HdrOutput::userSettings().enabled, RT64::HdrOutput::active());
 
     high_precision_fb_enabled = app->shaderLibrary->usesHDR;
@@ -568,17 +538,11 @@ void renderer::RT64Context::check_refresh_rate_changes() {
     }
 }
 
-RT64::UserConfiguration::Antialiasing renderer::RT64MaxMSAA() {
-    return device_max_msaa;
-}
 
 std::unique_ptr<ultramodern::renderer::RendererContext> renderer::create_render_context(uint8_t* rdram, ultramodern::renderer::WindowHandle window_handle, ultramodern::renderer::PresentationMode presentation_mode, bool developer_mode) {
     return std::make_unique<renderer::RT64Context>(rdram, window_handle, presentation_mode, developer_mode);
 }
 
-bool renderer::RT64SamplePositionsSupported() {
-    return sample_positions_supported;
-}
 
 bool renderer::RT64HighPrecisionFBEnabled() {
     return high_precision_fb_enabled;

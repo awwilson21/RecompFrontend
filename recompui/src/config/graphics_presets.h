@@ -70,8 +70,6 @@ namespace recompui::config::presets {
         ultramodern::renderer::AspectRatio aspect_ratio = ultramodern::renderer::AspectRatio::Expand;
         // The Framerate menu's stored choice (framerate_rules.h): Original, Manual = Smooth, Display = Smooth2x.
         ultramodern::renderer::RefreshRate framerate = ultramodern::renderer::RefreshRate::Original;
-        ultramodern::renderer::Antialiasing msaa = ultramodern::renderer::Antialiasing::None;
-        ultramodern::renderer::Filtering filtering = ultramodern::renderer::Filtering::AntiAliasedPixelScaling;
         CrtFilterOption crt = CrtFilterOption::Off;
         CrtSignalOption crt_signal = CrtSignalOption::Composite;
         RayTracingOption rt = RayTracingOption::Off;
@@ -87,15 +85,12 @@ namespace recompui::config::presets {
         // The display's refresh rate in Hz; 0 = not known yet. No preset uses it since Max stopped picking 120 fps
         // (aki-roadmap#165); kept for presets that might again.
         uint32_t display_rate = 0;
-        // The highest MSAA level the GPU offers.
-        ultramodern::renderer::Antialiasing max_msaa = ultramodern::renderer::Antialiasing::MSAA4X;
     };
 
     // The settings a preset applies on this machine; nothing for Custom.
     std::optional<Settings> settings_for(Preset preset, const Limits &limits);
 
-    // Whether the options are what the preset sets. MSAA is compared as the GPU runs it (capped at max_msaa) and the
-    // framerate is ignored when the game locks it.
+    // Whether the options are what the preset sets. The framerate is ignored when the game locks it.
     bool matches(Preset preset, const Settings &current, const Limits &limits);
 
     // The first preset the options match, or Custom.
